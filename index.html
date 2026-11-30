@@ -526,7 +526,7 @@ tr.out-of-stock td.price{color:var(--muted);text-decoration:line-through;}
       </label>
       <div class="tool-actions">
         <button type="button" class="action-pill-btn" id="openHistoryBtn">📋 Meus Pedidos (<span id="histCount">0</span>)</button>
-        <button type="button" class="action-pill-btn admin" id="openUpdaterBtn" title="Importar planilha do WinThor">⚙️ Atualizar Planilha</button>
+        <button type="button" class="action-pill-btn admin" id="openUpdaterBtn" title="Importar planilha do WinThor" hidden>⚙️ Atualizar Planilha</button>
       </div>
     </div>
   </div>
@@ -634,6 +634,21 @@ tr.out-of-stock td.price{color:var(--muted);text-decoration:line-through;}
       <div class="updater-status" id="updaterStatus"></div>
       <button type="button" class="send-btn" id="downloadUpdatedHtmlBtn" style="display:none;background:var(--green-700);">⬇ Baixar index.html atualizado para o GitHub</button>
       <div style="font-size:12px;color:var(--muted);">O novo arquivo <code>index.html</code> já sai com todos os preços atualizados, promoções recalculadas e fotos intactas — basta substituir no GitHub.</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-box" id="adminModal">
+  <div class="modal-card" style="width:min(360px,92vw);">
+    <div class="modal-head">
+      <h3>🔒 Acesso do administrador</h3>
+      <button type="button" class="slip-close" style="position:static" id="closeAdminBtn">×</button>
+    </div>
+    <div class="modal-body">
+      <input type="password" id="adminPass" placeholder="Senha de administrador" autocomplete="current-password"
+        style="width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:15px;">
+      <div class="updater-status" id="adminMsg"></div>
+      <button type="button" class="send-btn" id="adminLoginBtn">Entrar</button>
     </div>
   </div>
 </div>
@@ -7634,16 +7649,67 @@ document.getElementById('promosTrack').addEventListener('click', e => {
 renderPromos();
 
 // ============================================================================
+// LOGIN DE ADMINISTRADOR (só quem tem a senha vê o botão "Atualizar Planilha")
+// Acesso: abra o catálogo com #admin no final do endereço (ex.: .../index.html#admin)
+// ============================================================================
+const ADMIN_SALT = "confespan-admin-v1";
+const ADMIN_HASH = "ff7ba5f9e3081a2a31c2b534c5edf8195023f51a50ff1eaca415899e561e9c4d"; // SHA-256 de (salt + senha). Para trocar a senha, veja as instruções entregues junto.
+let isAdmin = false;
+try{ isAdmin = sessionStorage.getItem('confespan_admin') === '1'; }catch(e){}
+const openUpdaterBtn = document.getElementById('openUpdaterBtn');
+const adminModal = document.getElementById('adminModal');
+function applyAdminUI(){ openUpdaterBtn.hidden = !isAdmin; }
+async function sha256Hex(t){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function checkAdminHash(){
+  if(location.hash === '#admin' && !isAdmin){
+    adminModal.classList.add('show');
+    setTimeout(()=>document.getElementById('adminPass').focus(), 50);
+  }
+}
+let adminFails = 0, adminLockUntil = 0;
+async function adminLogin(){
+  const msg = document.getElementById('adminMsg');
+  msg.className = 'updater-status show';
+  if(Date.now() < adminLockUntil){ msg.textContent = 'Muitas tentativas. Aguarde alguns segundos.'; return; }
+  try{
+    const ok = (await sha256Hex(ADMIN_SALT + document.getElementById('adminPass').value)) === ADMIN_HASH;
+    if(ok){
+      isAdmin = true; adminFails = 0;
+      try{ sessionStorage.setItem('confespan_admin','1'); }catch(e){}
+      document.getElementById('adminPass').value = '';
+      msg.textContent = '';
+      adminModal.classList.remove('show');
+      applyAdminUI();
+      document.getElementById('updaterModal').classList.add('show');
+    } else {
+      adminFails++;
+      if(adminFails >= 3){ adminLockUntil = Date.now() + 15000; adminFails = 0; }
+      msg.textContent = '❌ Senha incorreta.';
+    }
+  }catch(err){ msg.textContent = '❌ Não foi possível verificar a senha neste navegador.'; }
+}
+document.getElementById('adminLoginBtn').addEventListener('click', adminLogin);
+document.getElementById('adminPass').addEventListener('keydown', e=>{ if(e.key==='Enter') adminLogin(); });
+document.getElementById('closeAdminBtn').addEventListener('click', ()=>adminModal.classList.remove('show'));
+adminModal.addEventListener('click', e=>{ if(e.target.id==='adminModal') adminModal.classList.remove('show'); });
+window.addEventListener('hashchange', checkAdminHash);
+applyAdminUI(); checkAdminHash();
+
+// ============================================================================
 // ATUALIZAÇÃO AUTOMÁTICA DE PREÇO E ESTOQUE VIA PLANILHA (.XLSX / .CSV)
+// (protegida pelo login de administrador acima)
 // ============================================================================
 let generatedHtmlString = "";
-document.getElementById('openUpdaterBtn').addEventListener('click', ()=>document.getElementById('updaterModal').classList.add('show'));
+document.getElementById('openUpdaterBtn').addEventListener('click', ()=>{ if(isAdmin) document.getElementById('updaterModal').classList.add('show'); });
 document.getElementById('closeUpdaterBtn').addEventListener('click', ()=>document.getElementById('updaterModal').classList.remove('show'));
 document.getElementById('updaterModal').addEventListener('click', e=>{ if(e.target.id==='updaterModal') e.target.classList.remove('show'); });
 
 document.getElementById('excelFileInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
-  if(!file) return;
+  if(!file || !isAdmin) return;
   const statusEl = document.getElementById('updaterStatus');
   const dlBtn = document.getElementById('downloadUpdatedHtmlBtn');
   statusEl.className = 'updater-status show';
@@ -7704,7 +7770,12 @@ document.getElementById('excelFileInput').addEventListener('change', async (e) =
     updateCartUI();
 
     // Gera o novo index.html completo substituindo o bloco PRODUCTS
-    const fullDoc = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+    const snap = document.documentElement.cloneNode(true);
+    snap.querySelector('#openUpdaterBtn')?.setAttribute('hidden','');
+    snap.querySelectorAll('.modal-box.show').forEach(m=>m.classList.remove('show'));
+    const st = snap.querySelector('#updaterStatus'); if(st){ st.className='updater-status'; st.textContent=''; }
+    const dl = snap.querySelector('#downloadUpdatedHtmlBtn'); if(dl) dl.style.display='none';
+    const fullDoc = '<!DOCTYPE html>\n' + snap.outerHTML;
     const novoBloco = 'const PRODUCTS = ' + JSON.stringify(updatedList, null, 2) + ';';
     generatedHtmlString = fullDoc.replace(/const PRODUCTS\s*=\s*\[[\s\S]*?\];/, novoBloco);
 
@@ -7717,7 +7788,7 @@ document.getElementById('excelFileInput').addEventListener('change', async (e) =
 });
 
 document.getElementById('downloadUpdatedHtmlBtn').addEventListener('click', ()=>{
-  if(!generatedHtmlString) return;
+  if(!isAdmin || !generatedHtmlString) return;
   const blob = new Blob([generatedHtmlString], {type: 'text/html;charset=utf-8'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
