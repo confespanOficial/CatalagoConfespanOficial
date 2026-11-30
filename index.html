@@ -398,7 +398,7 @@ tr.out-of-stock td.price{color:var(--muted);text-decoration:line-through;}
 /* ===== Marcas Parceiras / Patrocinadores passando em faixa contínua ===== */
 .sponsors-box{
   display:flex;flex-direction:column;align-items:flex-end;gap:8px;
-  padding-bottom:54px;width:min(460px,100%);min-width:0;
+  align-self:flex-start;padding:22px 0 0;width:min(460px,100%);min-width:0;
 }
 .sponsors-label{
   font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
@@ -474,35 +474,9 @@ tr.out-of-stock td.price{color:var(--muted);text-decoration:line-through;}
     </div>
   </div>
   <div class="sponsors-box" aria-label="Marcas Parceiras">
-    <span class="sponsors-label">Marcas Parceiras · Passe o mouse para pausar ou clique para filtrar</span>
+    <span class="sponsors-label">Marcas Parceiras </span>
     <div class="sponsors-marquee">
-      <div class="sponsors-track" id="sponsorsGrid">
-        <button type="button" class="sponsor-chip" data-brand="RICH'S">Rich's</button>
-        <button type="button" class="sponsor-chip" data-brand="HARALD">Harald</button>
-        <button type="button" class="sponsor-chip" data-brand="FLEISCHMANN">Fleischmann</button>
-        <button type="button" class="sponsor-chip" data-brand="BUNGE">Bunge</button>
-        <button type="button" class="sponsor-chip" data-brand="PURATOS">Puratos</button>
-        <button type="button" class="sponsor-chip" data-brand="ITAMBE">Itambé</button>
-        <button type="button" class="sponsor-chip" data-brand="MAVALERIO">Mavalério</button>
-        <button type="button" class="sponsor-chip" data-brand="SICAO">Sicao</button>
-        <button type="button" class="sponsor-chip" data-brand="MELKEN">Melken</button>
-        <button type="button" class="sponsor-chip" data-brand="ADIMIX">Adimix</button>
-        <button type="button" class="sponsor-chip" data-brand="FARINELLI">Farinelli</button>
-        <button type="button" class="sponsor-chip" data-brand="GALVANOTEK">Galvanotek</button>
-        <!-- duplicado para rolagem infinita sem corte -->
-        <button type="button" class="sponsor-chip" data-brand="RICH'S" tabindex="-1">Rich's</button>
-        <button type="button" class="sponsor-chip" data-brand="HARALD" tabindex="-1">Harald</button>
-        <button type="button" class="sponsor-chip" data-brand="FLEISCHMANN" tabindex="-1">Fleischmann</button>
-        <button type="button" class="sponsor-chip" data-brand="BUNGE" tabindex="-1">Bunge</button>
-        <button type="button" class="sponsor-chip" data-brand="PURATOS" tabindex="-1">Puratos</button>
-        <button type="button" class="sponsor-chip" data-brand="ITAMBE" tabindex="-1">Itambé</button>
-        <button type="button" class="sponsor-chip" data-brand="MAVALERIO" tabindex="-1">Mavalério</button>
-        <button type="button" class="sponsor-chip" data-brand="SICAO" tabindex="-1">Sicao</button>
-        <button type="button" class="sponsor-chip" data-brand="MELKEN" tabindex="-1">Melken</button>
-        <button type="button" class="sponsor-chip" data-brand="ADIMIX" tabindex="-1">Adimix</button>
-        <button type="button" class="sponsor-chip" data-brand="FARINELLI" tabindex="-1">Farinelli</button>
-        <button type="button" class="sponsor-chip" data-brand="GALVANOTEK" tabindex="-1">Galvanotek</button>
-      </div>
+      <div class="sponsors-track" id="sponsorsGrid"><!-- chips gerados automaticamente com todas as marcas --></div>
     </div>
   </div>
 </header>
@@ -7129,14 +7103,21 @@ function inferCategory(name){
 const KNOWN_BRANDS = ["UNIAO","MIX","PRONAP","ADIMIX","MAVALERIO","SAFRA REAL","FORNELLO","SAN CARLO","QUALIMAX","AMAFIL","FARINELLI","FLEISCHMANN","CONFESPAN","MAURI","IMECA","ICEBERG","OCEAN","CIMAPI","AGROMARKET","ALFAMA","BOM PRINCIPIO","XAMEGO","VILMA","BUNGE","HARALD","MELKEN","SICAO","PILAO","DAMARE","RICH'S","RICHS","PENINA","APTI","VABENE","PURATOS","AMELIA","TIGRE","IMPERIO","INOVARE","GENUINE","MALIBRU","SOCOCO","COCOSUL","DIKOKO","COPRA","ITAMBE","DANUBIO","AUREA","ITALAC","PIRACANJUBA","PAULISTA","ARCOLOR","FAMA","FRIMESA","UBL","EMAR","GALVANOTEK","COAMO","AROMITALIA","FUGINI","HEINZ","VIGOR","RICCA","SINA","PASTORIZA","BREADPAN","ORQUIDEA","NESTLE","SUFLAIR","OVOMALTINE","LUDI MIX","MANA","FORTUNATA","TIROL","YOKI"];
 function inferBrand(name){
   const n = String(name||'').toUpperCase();
-  const found = KNOWN_BRANDS.find(b => n.includes(b));
+  let found = null;
+  for(const b of KNOWN_BRANDS){
+    const esc = b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if(new RegExp('(^|[^A-Z0-9])' + esc + '($|[^A-Z0-9])').test(n) && (!found || b.length > found.length)) found = b;
+  }
+  if(!found){ // nome colado (ex.: "MISTURAADIMIX"): aceita dentro da palavra, só para marcas com 5+ letras
+    found = KNOWN_BRANDS.filter(b => b.length >= 5 && n.includes(b)).sort((a,b)=>b.length-a.length)[0] || null;
+  }
   return found ? found.replace("RICHS","RICH'S") : "Outras";
 }
 
 function enrichProducts(list){
   list.forEach(p => {
     if(!p.cat) p.cat = inferCategory(p.n);
-    if(!p.m) p.m = inferBrand(p.n);
+    p.m = inferBrand(p.n);
     if(typeof p.s === "undefined") p.s = 1;
   });
 }
@@ -7154,6 +7135,26 @@ const body = document.getElementById('productBody');
 const emptyState = document.getElementById('emptyState');
 const countPill = document.getElementById('countPill');
 
+const BRAND_LABELS = {"ITAMBE":"Itambé","MAVALERIO":"Mavalério","UNIAO":"União","RICH'S":"Rich's","ORQUIDEA":"Orquídea","AMELIA":"Amélia","IMPERIO":"Império","DANUBIO":"Danúbio","NESTLE":"Nestlé","AROMITALIA":"Aromitália","BOM PRINCIPIO":"Bom Princípio","PILAO":"Pilão","AUREA":"Áurea","UBL":"UBL","EMAR":"Emar"};
+const brandLabel = b => BRAND_LABELS[b] || b.toLowerCase().replace(/(^|\s)\S/g, m => m.toUpperCase());
+function buildSponsors(){
+  const grid = document.getElementById('sponsorsGrid');
+  if(!grid) return;
+  const count = {};
+  PRODUCTS.forEach(p => { if(p.m && p.m !== 'Outras') count[p.m] = (count[p.m]||0) + 1; });
+  const brands = Object.keys(count).sort((a,b) => count[b]-count[a] || a.localeCompare(b,'pt-BR'));
+  const chip = (b, dup) => `<button type="button" class="sponsor-chip" data-brand="${b.replace(/"/g,'&quot;')}"${dup?' tabindex="-1" aria-hidden="true"':''}>${brandLabel(b)}</button>`;
+  // lista duplicada = rolagem infinita sem corte
+  grid.innerHTML = brands.map(b => chip(b,false)).join('') + brands.map(b => chip(b,true)).join('');
+  const label = document.querySelector('.sponsors-label');
+  if(label) label.textContent = `Marcas Parceiras (${brands.length}) `;
+  requestAnimationFrame(() => {
+    const half = grid.scrollWidth / 2;
+    grid.style.animationDuration = Math.max(30, Math.round(half / 45)) + 's'; // ~45px por segundo
+    if(typeof syncSponsorChips === 'function') syncSponsorChips();
+  });
+}
+
 function initFilters(){
   const cats = ['Todos', ...Array.from(new Set(PRODUCTS.map(p => p.cat))).sort()];
   const catPills = document.getElementById('catPills');
@@ -7162,6 +7163,7 @@ function initFilters(){
   ).join('');
 
   const brands = Array.from(new Set(PRODUCTS.map(p => p.m).filter(m => m && m !== 'Outras'))).sort();
+  buildSponsors();
   const brandSelect = document.getElementById('brandSelect');
   brandSelect.innerHTML = `<option value="">Todas as marcas (${brands.length})</option>` +
     brands.map(b => `<option value="${b}">${b}</option>`).join('');
