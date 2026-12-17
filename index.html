@@ -33784,7 +33784,7 @@ renderPromos();
 // Acesso: abra o catálogo com #admin no final do endereço (ex.: .../index.html#admin)
 // ============================================================================
 const ADMIN_SALT = "confespan-admin-v1";
-const ADMIN_HASH = "befe61ee447106a81763f8cb35318dff40e7b539f3bf19576301e6a1cb318d05"; // SHA-256 de (salt + senha). Para trocar a senha, veja as instruções entregues junto.
+const ADMIN_HASH = "ce1609c54f34d3c9dbd7ee12f3a27213c9e8555f656f54b8d9c96b00871b4baa"; // SHA-256 de (salt + senha). Para trocar a senha, veja as instruções entregues junto.
 let isAdmin = false;
 try{ isAdmin = sessionStorage.getItem('confespan_admin') === '1'; }catch(e){}
 const openUpdaterBtn = document.getElementById('openUpdaterBtn');
